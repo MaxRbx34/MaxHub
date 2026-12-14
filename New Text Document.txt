@@ -1,0 +1,128 @@
+-- Max Hub
+-- Freeway farmer. Locks the bike you are seated on into a straight lane at a stacked
+-- wheelie, warps back to the far end of the road when it runs out, and keeps the
+-- session alive past the game's AFK check.
+-- Pages: FARM / RIDE / POLICE / ANTI-AFK / CREDITS / SETTINGS. R starts and stops.
+--
+-- The chassis is driven from Stepped (pre-physics), so the game controller cannot
+-- fight it, tip it, or throw you off. The bike is pinned to the lane in all three
+-- axes, so it cannot hop, drift, or crash. Nothing here touches the server.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+local DEFAULTS = {
+	keybind = Enum.KeyCode.R,
+	menuKeybind = Enum.KeyCode.Insert,
+	theme = "Green",
+	direction = "north",
+	multiplier = 2,
+	multiplierStep = 0.5,
+	minSpeedMult = 0.5,
+	maxSpeedMult = 5,
+	stackPerLap = true,
+	wheelie = true,
+	wheelieAngle = 40,
+	minWheelieAngle = 10,
+	maxWheelieAngle = 60,
+	easeSpeed = 7,
+	easePitch = 5,
+	swayDeg = 1.8,
+	carry = 1,
+	rideHeight = 1.55,
+	rideAccel = 1,
+	rideTopSpeed = 1,
+	lane = nil,
+	startZ = nil,
+	endZ = nil,
+	endMargin = 8,
+	calibrateFor = 2,
+	minTopSpeed = 20,
+	guiX = 24,
+	guiY = 90,
+	windowWidth = 560,
+	windowHeight = 380,
+	teleportToStart = true,
+	loop = true,
+	noDamage = true,
+	antiPolice = true,
+	policeRadius = 26,
+	policeHop = 260,
+	antiAfk = true,
+	afkInterval = 4.5,
+}
+
+local CFG = table.clone(DEFAULTS)
+for key, value in pairs(getgenv().MaxHubConfig or {}) do
+	CFG[key] = value
+end
+
+local previous = getgenv().MaxHub
+if previous and previous.unload then
+	pcall(previous.unload)
+end
+
+local state = {
+	running = false,
+	live = false,
+	surveyed = false,
+	page = "farm",
+	bike = nil,
+	seat = nil,
+	chassis = nil,
+	humanoid = nil,
+	drive = nil,
+	reseatAt = 0,
+	laneX = -317,
+	roadY = 0.14,
+	startZ = 0,
+	endZ = 0,
+	rayParams = nil,
+	healthConn = nil,
+	healthHumanoid = nil,
+	rate = 0,
+	rateAt = nil,
+	rateBase = 0,
+	phase = "idle",
+	binding = nil,
+	calibClock = 0,
+	calibBest = 0,
+	topSpeed = 0,
+	target = 0,
+	forceSpeed = 0,
+	speedCur = 0,
+	pitch = 0,
+	forceDir = Vector3.new(0, 0, -1),
+	wDown = false,
+	recoverAt = 0,
+	stall = 0,
+	laps = 0,
+	note = "idle",
+	speedMult = CFG.multiplier,
+	stack = CFG.stackPerLap,
+	cashMult = 1,
+	policeOn = CFG.antiPolice,
+	policeAt = 0,
+	seatAt = 0,
+	seatFails = 0,
+	hopAt = 0,
+	nearest = math.huge,
+	evades = 0,
+	ghost = false,
+	afkOn = CFG.antiAfk,
+	afkAt = 0,
+	nudgeAt = 0,
+	nudges = 0,
+	lastNudge = 0,
+	moneyBase = nil,
+	earned = 0,
+	balance = 0,
+}
+
+local THEMES = {
+	Green = {
